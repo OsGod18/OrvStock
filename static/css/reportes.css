@@ -1,0 +1,509 @@
+body {
+user-select: none;
+height: 100%;
+background: linear-gradient(135deg, #19082b 28%, #010137 100%);
+font-family: "Alata", sans-serif;
+}
+
+/*Modificando Header*/
+
+header {
+    padding: 15px;
+    height: 40px;
+    margin-top: 20px;
+    background-color: rgba(13, 13, 13, 0.183);
+    border: solid rgba(10, 10, 10, 0.477);
+    margin-left: 40px;
+    margin-right: 40px;
+    border-radius: 30px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+#contenedor-logo-titulo {
+    height: 100%;
+    display: flex;
+    gap: 30px;
+    align-items: center;
+}
+
+#orvstock-icon {
+    height: 70px;
+
+}
+
+#titulo-dueño {
+    display: flex;
+    flex-direction: column; 
+    margin-top: 10px;
+}
+
+
+#titulo-icon {
+    margin: 0;
+    font-size: 20px;
+    color: #f2eeff;
+}
+
+#dueño {
+    color: #eef4ff77;
+    margin:0;
+}
+
+#contenedor-navegacion {
+    display: flex;
+    align-items: center;
+    gap: 60px;
+}
+
+
+.ubicacion {
+    border-radius: 20px;
+    border-bottom: 4px solid #FFD700;
+}
+
+
+.contenedor-navegacion-imagen-elemento {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    transition: all 0.4s ease;
+}
+
+.contenedor-navegacion-imagen-elemento:hover {
+    background-color: #1e123a;
+    box-shadow: 0px 0px 10px 5px #270848;
+    padding: 5px;
+    border-radius: 20px;
+}
+
+.elemento-navegacion {
+    color: #f2eeff;
+    font-size: 22px;
+    text-decoration: none;
+}
+
+
+.imagen-navegacion {
+    height: 40px;
+}
+
+#contenedor-post-header {
+    display: flex;
+    justify-content: space-around;
+    margin-top: 35px;
+    margin-left: 80px;
+    margin-right: 80px;
+    align-items: center;
+}
+
+#contenedor-boton-busqueda {
+    display: flex;
+    align-items: center;
+    gap: 50px;
+}
+
+h1 {
+    color: #f2eeffb0;
+    font-size: 35px;
+}
+
+
+/*KPI*/
+
+#contenedor-kpi {
+    display: flex;
+    margin-top: 50px;
+    margin-left: 100px;
+    margin-right: 100px;
+    justify-content: space-evenly;
+}
+
+.kpi {
+    background-color: rgba(13, 13, 13, 0.183);
+    border: solid rgba(10, 10, 10, 0.477);
+    border-radius: 40px;
+    height: 130px;
+    width: 250px;
+    text-align: center;
+    transition: all 0.4s ease;
+}
+
+.kpi:hover {
+    transform: scale(1.1);
+    background-color: #1e123a;
+    box-shadow: 0px 0px 10px 5px #270848;
+}
+
+.titulo-kpi {
+    color: #acacac;
+    font-size: 22px;
+    margin-bottom: 0;
+}
+
+.valor-kpi {
+    margin-top: 0;
+    color: white;
+    font-size: 32px;
+}
+
+/*Modificando Main*/
+
+/*==========================
+     DASHBOARD
+==========================*/
+
+main{
+    margin-top:50px;
+    margin-left:90px;
+    margin-right:90px;
+    margin-bottom:80px;
+}
+
+
+#contenedor-dashboard{
+    display:grid;
+    grid-template-columns:repeat(2,1fr);
+    gap:35px;
+    margin-top:20px;
+}
+
+
+.grafica{
+    background:linear-gradient(145deg,rgba(33,18,58,.95),rgba(21,11,39,.95));
+    border:1px solid rgba(255,215,0,.15);
+    border-radius:25px;
+    padding:25px;
+    min-height:520px;
+    box-shadow:0 10px 30px rgba(0,0,0,.25);
+    transition:.35s;
+}
+
+.grafica:hover{
+    transform:translateY(-5px);
+    box-shadow:0 15px 35px rgba(255,215,0,.12);
+    border:1px solid rgba(255,215,0,.35);
+}
+
+.grafica h2{
+    color:#FFD700;
+    font-size:23px;
+    font-weight:normal;
+    text-align:center;
+    margin-top:0;
+    margin-bottom:20px;
+    letter-spacing:.5px;
+}
+
+.grafica canvas{
+    width:90%!important;
+    height:520px!important;
+}
+
+.grafica-placeholder{
+    height:280px;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    align-items:center;
+    color:#d7d7d7;
+}
+
+
+.grafica-placeholder span{
+    font-size:70px;
+}
+
+
+.grafica-placeholder p{
+    font-size:20px;
+}
+
+
+
+/*==========================
+    REPORTES PDF
+==========================*/
+
+#contenedor-reportes{
+    margin-top:60px;
+}
+
+
+.titulo-seccion{
+    color:white;
+    text-align:center;
+    margin-bottom:35px;
+    font-size:35px;
+}
+
+
+#contenedor-botones-reportes{
+    display:grid;
+    grid-template-columns:repeat(4,1fr);
+    gap:30px;
+}
+
+
+.boton-reporte{
+    height:170px;
+    background:rgba(13,13,13,.18);
+    border:solid rgba(10,10,10,.47);
+    border-radius:30px;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    align-items:center;
+    text-decoration:none;
+    color:white;
+    transition:.4s;
+}
+
+
+.boton-reporte:hover{
+    background:#1e123a;
+    transform:translateY(-8px);
+    box-shadow:0px 0px 15px #270848;
+}
+
+
+.boton-reporte{
+    font-size:60px;
+}
+
+
+.boton-reporte span{
+    margin-top:15px;
+    font-size:20px;
+}
+
+
+
+/*==========================
+    RESUMEN
+==========================*/
+
+#contenedor-resumen{
+    margin-top:70px;
+}
+
+
+#contenedor-cajas-resumen{
+    display:grid;
+    grid-template-columns:repeat(4,1fr);
+    gap:30px;
+}
+
+
+.caja-resumen{
+    background:rgba(13,13,13,.18);
+    border:solid rgba(10,10,10,.47);
+    border-radius:25px;
+    padding:20px;
+    text-align:center;
+    transition:.4s;
+}
+
+
+.caja-resumen:hover{
+    background:#1e123a;
+    box-shadow:0px 0px 15px #270848;
+}
+
+
+.caja-resumen h3{
+    color:#bcbcbc;
+    margin-bottom:10px;
+    font-size:20px;
+}
+
+.caja-resumen p{
+    color:#FFD700;
+    font-size:34px;
+    margin:0;
+}
+
+/* ==========================================================================
+   BLOQUE EXCLUSIVO PARA RESPONSIVE DESIGN (COMPLEMENTO)
+   ========================================================================== */
+
+/* --- ESCRITORIO Y PANTALLAS GRANDES (Desde 1025px en adelante) --- */
+@media screen and (min-width: 1025px) {
+    /* Limita el ancho máximo en pantallas ultra anchas para evitar estiramientos */
+    header, #contenedor-kpi, main {
+        max-width: 1400px;
+        margin-left: auto !important;
+        margin-right: auto !important;
+    }
+}
+
+/* --- TABLETS Y PANTALLAS MEDIANAS (601px a 1024px) --- */
+@media screen and (max-width: 1024px) {
+    /* Header */
+    header {
+        margin-left: 20px;
+        margin-right: 20px;
+    }
+
+    #contenedor-navegacion {
+        gap: 30px;
+    }
+
+    /* KPIs */
+    #contenedor-kpi {
+        margin-left: 40px;
+        margin-right: 40px;
+        flex-wrap: wrap;
+        gap: 20px;
+    }
+
+    .kpi {
+        width: calc(50% - 20px); /* Distribución de 2x2 */
+        box-sizing: border-box;
+    }
+
+    /* Dashboard Principal */
+    main {
+        margin-left: 40px;
+        margin-right: 40px;
+    }
+
+    #contenedor-dashboard {
+        grid-template-columns: 1fr; /* Pasa a una sola columna para dar espacio a los canvas */
+        gap: 30px;
+    }
+
+    .grafica {
+        min-height: 450px; /* Ajuste sutil de altura de las cajas contenedoras */
+    }
+
+    .grafica canvas {
+        height: 450px !important;
+    }
+
+    /* Reportes PDF */
+    #contenedor-botones-reportes {
+        grid-template-columns: repeat(2, 1fr); /* Cuadrícula de 2x2 para tablets */
+        gap: 20px;
+    }
+}
+/* --- MÓVILES (Máximo 600px) --- */
+@media screen and (max-width: 600px) {
+    /* Ajuste estructural para evitar desbordamiento lateral */
+    body {
+        overflow-x: hidden;
+    }
+
+    /* Header adaptable */
+    header {
+        height: auto;
+        flex-direction: column;
+        gap: 15px;
+        margin-left: 15px;
+        margin-right: 15px;
+        padding: 15px 10px;
+        border-radius: 20px;
+    }
+
+    #contenedor-logo-titulo {
+        flex-direction: column;
+        gap: 10px;
+        text-align: center;
+        height: auto;
+    }
+
+    #orvstock-icon {
+        height: 50px;
+    }
+
+    #titulo-dueño {
+        margin-top: 0;
+    }
+
+    #contenedor-navegacion {
+        gap: 15px;
+        flex-wrap: wrap;
+        justify-content: center;
+        width: 100%;
+    }
+
+    .elemento-navegacion {
+        font-size: 16px;
+    }
+
+    .imagen-navegacion {
+        height: 25px;
+    }
+
+
+    /* KPIs en un solo bloque vertical */
+    #contenedor-kpi {
+        margin-top: 30px;
+        margin-left: 15px;
+        margin-right: 15px;
+        flex-direction: column;
+        align-items: center;
+        gap: 15px;
+    }
+
+    .kpi {
+        width: 100%;
+        max-width: 320px;
+        height: 110px;
+    }
+
+    /* Dashboard Estructura Móvil */
+    main {
+        margin-top: 30px;
+        margin-left: 15px;
+        margin-right: 15px;
+        margin-bottom: 50px;
+    }
+
+    #contenedor-dashboard {
+        grid-template-columns: 1fr;
+        gap: 25px;
+    }
+
+    .grafica {
+        padding: 15px;
+        min-height: 380px; /* Reducción de altura adaptada a pantallas verticales */
+    }
+
+    .grafica h2 {
+        font-size: 18px;
+        margin-bottom: 15px;
+    }
+
+    .grafica canvas {
+        width: 100% !important;
+        height: 380px !important;
+    }
+
+    /* Reportes PDF en una sola columna */
+    #contenedor-reportes {
+        margin-top: 40px;
+    }
+
+    .titulo-seccion {
+        font-size: 26px;
+        margin-bottom: 25px;
+    }
+
+    #contenedor-botones-reportes {
+        grid-template-columns: 1fr;
+        gap: 15px;
+    }
+
+    .boton-reporte {
+        height: 120px;
+        font-size: 40px;
+        border-radius: 20px;
+    }
+
+    .boton-reporte span {
+        margin-top: 8px;
+        font-size: 16px;
+    }
+}

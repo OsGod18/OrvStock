@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OrvStock</title>
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='imagenes/favicon-32x32.png') }}?v=2">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/inventario.css') }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Alata&display=swap" rel="stylesheet">
+
+</head>
+<body>
+    
+    <header>
+
+        <div id="contenedor-logo-titulo">
+            <img src="../static/imagenes/orvstock-icon.png" alt="" id="orvstock-icon">
+            <div id = "titulo-dueño">
+                <p id = "titulo-icon"> OrvStock</p>
+                <p id = "dueño">Jessica De la peña</p>
+            </div>
+        </div>
+
+        <nav id="contenedor-navegacion">
+            <div class="contenedor-navegacion-imagen-elemento ubicacion">
+                <img src="../static/imagenes/inventario-icon.png" class = "imagen-navegacion">
+                <p href="/" class="elemento-navegacion ">Inventario</p>
+            </div>
+            <div class="contenedor-navegacion-imagen-elemento">
+                <img src="../static/imagenes/ventas-icon.PNG" class = "imagen-navegacion">
+                <a href="{{ url_for('vender.ventas') }}" class="elemento-navegacion">Vender</a>
+            </div>
+            <div class="contenedor-navegacion-imagen-elemento">
+                <img src="../static/imagenes/historialmovimiento-icon.PNG" class = "imagen-navegacion">
+                <a href="{{ url_for('historial.historial')}}" class="elemento-navegacion">Historial de movimiento</a>
+            </div>
+            <div class="contenedor-navegacion-imagen-elemento">
+                <img src="../static/imagenes/reportes-icon.PNG" class = "imagen-navegacion">
+                <a href="{{ url_for('reportes.reportes') }}" class="elemento-navegacion">Reportes</a>
+            </div>
+        </nav>
+
+    </header>
+
+    <section id="contenedor-post-header">
+
+        <h1>Inventario Orv</h1>
+
+
+        <div id = "contenedor-boton-busqueda">
+            <button id = "crear-producto" onclick="abrirModalCrear()">Agregar producto</button>
+
+                <!-- Formulario de búsqueda -->
+            <form class="search-container" action="/buscar" method="GET">
+                <input id = "campo-busqueda" type="text" name="q" placeholder="Buscar por ID, Nombre o Marca..." required>
+                <br><br>
+                <button type="submit">🔍</button>
+            </form>
+        </div>
+
+    </section>
+
+    <section id="contenedor-kpi">
+
+        <div class="kpi">
+            <h3 class="titulo-kpi">Referencias</h3>
+            <p class="valor-kpi">{{ kpis.referencias }}</p>
+        </div>
+        <div class="kpi">
+            <h3 class="titulo-kpi">Unidades</h3>
+            <p class="valor-kpi">{{ kpis.unidades }}</p>
+        </div>
+        <div class="kpi">
+            <h3 class="titulo-kpi">Posibles ganancias</h3>
+            <p class="valor-kpi">{{ kpis.ganancia }}</p>
+        </div>
+        <div class="kpi">
+            <h3 class="titulo-kpi">Valor total</h3>
+            <p class="valor-kpi" style="color: #FFD700;">{{ kpis.valor_total }}</p>
+        </div>
+
+    </section>
+
+    <main>
+
+        <!--TARJETAS-->
+
+        {% if productos %}
+            {% for producto in productos %}
+        <section class="card-producto {% if producto.stock <= 1 %}stock-bajo{% endif %}">
+            <div class="contenedor-imagen {% if not producto.imagen_presentacion or producto.imagen_presentacion == 'sin-imagen.png' %}sin-imagen-contenedor{% endif %}">
+                <span class="etiqueta-id">#{{ "%05d"|format(producto.id_producto) }}</span>
+                {% if producto.imagen_presentacion and producto.imagen_presentacion != 'sin-imagen.png' %}
+                    <img src="{{ url_for('static', filename='imagenes_productos/' + producto.imagen_presentacion) }}" alt="Producto" class="imagen-producto">
+                {% else %}
+                    <div class="sin-imagen-placeholder">
+                        <p>Sin imagen</p>
+                    </div>
+                {% endif %}
+            </div>
+
+            <div class="info-producto">
+
+                <div class="datos-inferiores">
+                    <div class="precio-stock">
+                        <span class="etiqueta">Marca</span>
+                        <p class="valor">{{ producto.marca.title() }}</p>
+                    </div>
+
+                    <div class="precio-stock">
+                        <span class="etiqueta">Nombre</span>
+                        <p class="valor">{{ producto.nombre.title() }}</p>
+                    </div>
+
+                </div>
+
+                <div class="datos-inferiores">
+                    {% if producto.stock <= 1 %}
+                        <div class="alerta-stock">
+                            ⚠ Poco Stock: {{ producto.stock }}
+                        </div>
+
+                    {% else %}
+                        <div class="precio-stock">
+                            <span class="etiqueta">Stock</span>
+                            <p class="valor">{{ producto.stock }}</p>
+                        </div>
+                    {% endif %}
+
+                    <div class="precio-stock">
+                        <span class="etiqueta">Precio</span>
+                        <p class="valor">${{ "{:,.0f}".format(producto.precio_total) }}</p>
+                    </div>
+
+                </div>
+
+                <div class="acciones">
+                    <form action="{{ url_for('vender.agregar') }}" method="POST">
+                        <input type="hidden" name="producto_id" value="{{ producto.id_producto }}">
+                        <button type="submit" class="btn-cart">+CART</button>
+                    </form>
+                    <div class = "acciones__botones">
+                        <button class="btn-icon" onclick="abrirEditarProducto({{ producto.id_producto }})">✎</button>
+                        <button class="btn-icon" onclick="abrirConfirmarEliminar({{ producto.id_producto }})">🗑</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+            {% endfor %}
+        {% else %}
+        <section class="sin-productos">
+            <p>No hay productos disponibles</p>
+        </section>
+        {% endif %}
+
+    </main>
+
+    <!-- Modal para editar producto -->
+    <div id="modal-editar" class="modal">
+        <div class="modal-contenido">
+            <span class="cerrar-modal" onclick="cerrarModalEditar()">&times;</span>
+            <h2>Editar Producto</h2>
+            <form id="formulario-editar">
+                <div class="grupo-formulario">
+                    <label for="nombre-editar">Nombre:</label>
+                    <input type="text" id="nombre-editar" required>
+                </div>
+                <div class="grupo-formulario">
+                    <label for="marca-editar">Marca:</label>
+                    <input type="text" id="marca-editar" required>
+                </div>
+                <div class="grupo-formulario">
+                    <label for="precio-producto-editar">Precio del producto:</label>
+                    <input type="number" id="precio-producto-editar" step="0.01" required>
+                </div>
+
+                <div class="grupo-formulario">
+                    <label for="ganancia-editar">Ganancia:</label>
+                    <input type="number" id="ganancia-editar" step="0.01" required>
+                </div>
+
+                <div class="grupo-formulario">
+                    <label for="precio-envio-editar">Precio envío:</label>
+                    <input type="number" id="precio-envio-editar" step="0.01" required>
+                </div>
+                <div class="grupo-formulario">
+                    <label for="cantidad-ml-editar">Cantidad (ml):</label>
+                    <input type="text" id="cantidad-ml-editar">
+                </div>
+                <div class="grupo-formulario">
+                    <label for="stock-editar">Stock:</label>
+                    <input type="text" inputmode="numeric" id="stock-editar" required>
+                </div>
+                <div class="acciones-modal">
+                    <button type="submit" class="btn-guardar">Guardar Cambios</button>
+                    <button type="button" class="btn-cancelar" onclick="cerrarModalEditar()">Cancelar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal para crear producto -->
+    <div id="modal-crear" class="modal">
+        <div class="modal-contenido">
+            <span class="cerrar-modal" onclick="cerrarModalCrear()">&times;</span>
+            <h2>Agregar Nuevo Producto</h2>
+            <form id="formulario-crear">
+                <section class="modal-display">
+                    <div class="modal-display__grupo">
+                        <div class="grupo-formulario">
+                            <label for="nombre-crear">Nombre:</label>
+                            <input type="text" id="nombre-crear" placeholder="Ej: LATAFFA" required>
+                        </div>
+                        <div class="grupo-formulario">
+                            <label for="marca-crear">Marca:</label>
+                            <input type="text" id="marca-crear" placeholder="Ej: Arabe" required>
+                        </div>
+                        <div class="grupo-formulario">
+                            <label for="cantidad-ml-crear">Cantidad (ml):</label>
+                            <input type="text" id="cantidad-ml-crear" placeholder="Ej: 150ml">
+                        </div>
+                        <div class="grupo-formulario">
+                            <label for="precio-producto-crear">Precio del producto:</label>
+                            <input type="text" inputmode="numeric"  id="precio-producto-crear" step="0.01" placeholder="Ej: 120000" required>
+                        </div>
+                    </div>
+                    <div class="grupo-formulario">
+                        <div class="grupo-formulario">
+                            <label for="ganancia-crear">Ganancia:</label>
+                            <input type="text" inputmode="numeric"  id="ganancia-crear" step="0.01" placeholder="Ej: 30000" required>
+                        </div>
+
+                        <div class="grupo-formulario">
+                            <label for="precio-envio-crear">Precio envío:</label>
+                            <input type="text" inputmode="numeric"  id="precio-envio-crear" step="0.01" placeholder="Ej: 20000" required>
+                        </div>
+                        <div class="grupo-formulario">
+                            <label for="stock-crear">Stock:</label>
+                            <input type="text" inputmode="numeric"  id="stock-crear" placeholder="Ej: 20" required>
+                        </div>
+                        <div id="grupo-formulario-imagen">
+                            <label for="imagen-crear">Imagen del Producto (opcional):</label>
+                            <input type="file" id="imagen-crear" accept="image/*">
+                            <small style="color: #999;">Formatos permitidos: PNG, JPG, JPEG</small>
+                        </div>
+                    </div>
+                </section>
+                <div class="acciones-modal">
+                    <button type="submit" class="btn-guardar">Crear Producto</button>
+                    <button type="button" class="btn-cancelar" onclick="cerrarModalCrear()">Cancelar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    <!-- Modal para eliminar producto -->
+<div id="modal-razon-eliminacion" class="modal">
+    <div class="modal-contenido modal-eliminar">
+        <span class="cerrar-modal" onclick="cerrarModalEliminar()">&times;</span>
+
+        <h2>Razón de eliminación del producto</h2>
+
+        <div class="opciones-razon">
+            <label>
+                <input type="radio" name="razon" value="Descontinuación de la venta">
+                Descontinuación de la venta
+            </label>
+
+            <label>
+                <input type="radio" name="razon" value="Producto agotado completamente">
+                Producto agotado completamente
+            </label>
+
+            <label>
+                <input type="radio" name="razon" value="Producto NO bien recibido por la clientela">
+                Producto NO bien recibido por la clientela
+            </label>
+
+            <label>
+                <input type="radio" name="razon" value="Producto NO bien recibido por el administrador">
+                Producto NO bien recibido por el administrador
+            </label>
+        </div>
+
+        <textarea id="otra-razon" maxlength="100" placeholder="Otra razón..."></textarea>
+
+        <div class="acciones-modal">
+            <button class="btn-guardar" onclick="guardarRazonEliminar()"> Listo </button>
+
+            <button class="btn-cancelar" onclick="cerrarModalEliminar()">
+                Cancelar
+            </button>
+        </div>
+    </div>
+</div>
+
+    <!-- Modal para confirmar eliminación -->
+    <div id="modal-confirmar" class="modal">
+        <div class="modal-contenido">
+            <h2>Confirmar Eliminación</h2>
+            <p>¿Está seguro de que desea eliminar este producto?</p>
+            <div class="acciones-modal">
+                <button class="btn-confirmar" onclick="confirmarEliminar()">Sí</button>
+                <button class="btn-cancelar" onclick="cerrarModalConfirmar()">No</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let razonEliminacion = "";
+        let productoEditando = null;
+        let productoEliminando = null;
+
+        function mostrarNotificacion(mensaje,tipo="exito"){
+        const n=document.getElementById("notificacion");
+        n.innerHTML=mensaje;
+        n.className="notificacion "+tipo+" mostrar";
+        setTimeout(()=>{
+        n.classList.remove("mostrar");
+        },2500);
+        }
+
+        function abrirEditarProducto(productoId) {
+            productoEditando = productoId;
+            fetch(`/api/obtener-producto/${productoId}`)
+                .then(res => res.json())
+                .then(data => {
+                    if (data.success) {
+                        const p = data.producto;
+                        document.getElementById('nombre-editar').value = p.nombre;
+                        document.getElementById('marca-editar').value = p.marca;
+                        document.getElementById('precio-producto-editar').value = p.precio_producto;
+                        document.getElementById('ganancia-editar').value = p.ganancia;
+                        document.getElementById('precio-envio-editar').value = p.precio_envio;
+                        document.getElementById('cantidad-ml-editar').value = p.cantidad_ml || '';
+                        document.getElementById('stock-editar').value = p.stock;
+                        document.getElementById('modal-editar').style.display = 'block';
+                    }
+                });
+        }
+
+        function cerrarModalEditar() {
+            document.getElementById('modal-editar').style.display = 'none';
+            productoEditando = null;
+        }
+
+        function abrirConfirmarEliminar(productoId) {
+            productoEliminando = productoId;
+            document.getElementById( 'modal-razon-eliminacion' ).style.display = 'block';
+        }
+
+        function cerrarModalConfirmar() {
+            document.getElementById('modal-confirmar').style.display = 'none';
+            productoEliminando = null;
+        }
+
+        function abrirModalCrear() {
+            document.getElementById('modal-crear').style.display = 'block';
+            document.getElementById('formulario-crear').reset();
+        }
+
+        function cerrarModalCrear() {
+            document.getElementById('modal-crear').style.display = 'none';
+            document.getElementById('formulario-crear').reset();
+        }
+
+        function confirmarEliminar() {
+            if (productoEliminando) {
+                fetch(`/api/eliminar/${productoEliminando}`, {
+                    method: 'DELETE',
+                    headers: {
+                        'Content-Type':'application/json'
+                    },
+                    body: JSON.stringify({
+                        razon: razonEliminacion
+                    })
+                })
+                    .then(res => res.json())
+                    .then(data => {
+                        if (data.success) {
+                            mostrarNotificacion("🗑 Producto eliminado");
+                            setTimeout(()=>location.reload(),1200);
+                        } else {
+                            mostrarNotificacion("✖ "+data.error,"error");
+                        }
+                    });
+                cerrarModalConfirmar();
+            }
+        }
+
+        function guardarRazonEliminar() {
+
+            const seleccionada =
+                document.querySelector(
+                    'input[name="razon"]:checked'
+                );
+
+            const otra =
+                document.getElementById(
+                    'otra-razon'
+                ).value.trim();
+
+            if (otra !== "") {
+                razonEliminacion = otra;
+            }
+            else if (seleccionada) {
+                razonEliminacion = seleccionada.value;
+            }
+            else {
+                mostrarNotificacion(
+                    "Seleccione una razón",
+                    "error"
+                );
+                return;
+            }
+
+            document.getElementById(
+                'modal-razon-eliminacion'
+            ).style.display = 'none';
+
+            document.getElementById(
+                'modal-confirmar'
+            ).style.display = 'block';
+        }
+
+        function cerrarModalEliminar() {
+
+            document.getElementById(
+                'modal-razon-eliminacion'
+            ).style.display = 'none';
+
+            // Limpiar selección
+            const radios = document.querySelectorAll(
+                'input[name="razon"]'
+            );
+
+            radios.forEach(radio => {
+                radio.checked = false;
+            });
+
+            document.getElementById(
+                'otra-razon'
+            ).value = '';
+        }
+
+        document.getElementById('formulario-editar').addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            const datos = {
+                nombre: document.getElementById('nombre-editar').value,
+                marca: document.getElementById('marca-editar').value,
+                precio_producto: document.getElementById('precio-producto-editar').value,
+                ganancia: document.getElementById('ganancia-editar').value,
+                precio_envio: document.getElementById('precio-envio-editar').value,
+                cantidad_ml: document.getElementById('cantidad-ml-editar').value,
+                stock: document.getElementById('stock-editar').value
+            };
+
+            fetch(`/api/actualizar-producto/${productoEditando}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(datos)
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    mostrarNotificacion("✔ Producto actualizado");
+                    setTimeout(()=>location.reload(),1200);
+                } else {
+                    mostrarNotificacion("✖ "+data.error,"error");
+                }
+            });
+        });
+
+        document.getElementById('formulario-crear').addEventListener('submit', function(e) {
+            e.preventDefault();
+            
+            // Usar FormData para enviar archivos
+            const formData = new FormData();
+            formData.append('nombre', document.getElementById('nombre-crear').value);
+            formData.append('marca', document.getElementById('marca-crear').value);
+            formData.append( 'precio_producto', document.getElementById('precio-producto-crear').value);
+            formData.append( 'ganancia', document.getElementById('ganancia-crear').value);
+            formData.append( 'precio_envio', document.getElementById('precio-envio-crear').value);
+            formData.append('cantidad_ml', document.getElementById('cantidad-ml-crear').value);
+            formData.append('stock', document.getElementById('stock-crear').value);
+            
+            // Agregar imagen si existe
+            const imagenInput = document.getElementById('imagen-crear');
+            if (imagenInput.files.length > 0) {
+                formData.append('imagen', imagenInput.files[0]);
+            }
+
+            fetch('/api/crear-producto', {
+                method: 'POST',
+                body: formData
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    mostrarNotificacion("✔ Producto creado correctamente");
+                    cerrarModalCrear();
+                    setTimeout(()=>location.reload(),1200);
+                } else {
+                    mostrarNotificacion("✖ "+data.error,"error");
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                mostrarNotificacion("✖ Error al crear el producto","error");
+            });
+        });
+
+        // Cerrar modales al hacer click fuera
+        window.onclick = function(event) {
+            const modalEditar = document.getElementById('modal-editar');
+            const modalConfirmar = document.getElementById('modal-confirmar');
+            const modalCrear = document.getElementById('modal-crear');
+            const modalEliminar = document.getElementById('modal-razon-eliminacion');
+            
+            if (event.target == modalEditar) {
+                cerrarModalEditar();
+            }
+            if (event.target == modalConfirmar) {
+                cerrarModalConfirmar();
+            }
+            if (event.target == modalCrear) {
+                cerrarModalCrear();
+            }
+            if (event.target == modalEliminar) {
+                cerrarModalEliminar();
+            }
+        }
+    </script>
+
+<div id="notificacion" class="notificacion"></div>
+
+</body>
+</html>

@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Ventas Orv</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/ventas.css') }}">
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='imagenes/favicon-32x32.png') }}?v=2">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Alata&display=swap" rel="stylesheet">
+
+
+
+</head>
+<body>
+        <header>
+        <div id="contenedor-logo-titulo">
+            <img src="../static/imagenes/orvstock-icon.png" alt="" id="orvstock-icon">
+            <div id = "titulo-dueño">
+                <p id = "titulo-icon"> OrvStock</p>
+                <p id = "dueño">Jessica De la peña</p>
+            </div>
+        </div>
+
+        <nav id="contenedor-navegacion">
+            <div class="contenedor-navegacion-imagen-elemento">
+                <img src="../static/imagenes/inventario-icon.png" class = "imagen-navegacion">
+                <a href="{{ url_for('inventario.index')}}" class="elemento-navegacion" >Inventario</a>
+            </div>
+            <div class="contenedor-navegacion-imagen-elemento ubicacion">
+                <img src="../static/imagenes/ventas-icon.PNG" class = "imagen-navegacion">
+                <p class="elemento-navegacion">Vender</p>
+            </div>
+            <div class="contenedor-navegacion-imagen-elemento">
+                <img src="../static/imagenes/historialmovimiento-icon.PNG" class = "imagen-navegacion">
+                <a href="{{ url_for('historial.historial')}}" class="elemento-navegacion" >Historial de movimiento</a>
+            </div>
+            <div class="contenedor-navegacion-imagen-elemento">
+                <img src="../static/imagenes/reportes-icon.PNG" class = "imagen-navegacion">
+                <a href="{{ url_for('reportes.reportes') }}" class="elemento-navegacion" >Reportes</a>
+            </div>
+        </nav>
+    </header>
+
+    <main>
+        <form action="{{ url_for('vender.procesar') }}" method="POST" >
+        <section id="contenedor-secciones">
+
+            <section id="contenedor-datos-cliente">
+                <div id = "contenedor-icono-cliente">
+                    <img src="../static/imagenes/usuario-icono.png" alt="" id="cliente-icono">
+                    <h1 id = "cliente">Cliente</h1>
+                </div>
+
+                <div class="contenedor-input">
+                    <label for="nombre" class="label-dato">Nombre</label>
+                    <input type="text" name="nombre" placeholder="Nombre..." class="input-dato {{ 'invalid' if errores.nombre }}" id = "nombre" value="{{ cliente.nombre or session.get('cliente_temp', {}).get('nombre','') }}">
+                    {% if errores.nombre %}<p class="error-msg">{{ errores.nombre }}</p>{% endif %}
+                </div>
+                
+                <div class="contenedor-input">
+                    <label for="documento" class="label-dato">Documento</label>
+                    <input type="text" name="documento" placeholder="C.C..." class="input-dato {{ 'invalid' if errores.documento }}" id = "documento" value="{{ cliente.documento or session.get('cliente_temp', {}).get('documento','') }}">
+                    {% if errores.documento %}<p class="error-msg">{{ errores.documento }}</p>{% endif %}
+                </div>
+                
+                <div class="contenedor-input">
+                    <label for="telefono" class="label-dato">Telefono</label>
+                    <input type="text" name="telefono" class="input-dato {{ 'invalid' if errores.telefono }}" id = "telefono" placeholder="Tel..." value="{{ cliente.telefono or session.get('cliente_temp', {}).get('telefono','') }}">
+                    {% if errores.telefono %}<p class="error-msg">{{ errores.telefono }}</p>{% endif %}
+                </div>
+                
+                <div class="contenedor-input">
+                    <label for="correo" class="label-dato">Correo</label>
+                    <input type="text" name="correo" placeholder="Correo..." class="input-dato {{ 'invalid' if errores.correo }}" id = "correo" placeholder="osgod@..." value="{{ cliente.correo or session.get('cliente_temp', {}).get('correo','') }}">
+                    {% if errores.correo %}<p class="error-msg">{{ errores.correo }}</p>{% endif %}
+                </div>
+            </section>
+
+            <section id="contenedor-productos">
+                {% if not carrito %}
+                    <p style="text-align:center; font-size: 2em; color: #8E9AAF;">Carrito vacío </p>
+                {% else %}
+                    {% for item in carrito %}
+                    <div class="contenedor-producto-informacion">
+                        <div class = "contenedor-producto-display">
+                            {% if item.imagen_presentacion and item.imagen_presentacion != 'sin-imagen.png' %}
+                                <img src="{{ url_for('static', filename='imagenes_productos/' + item.imagen_presentacion) }}" class="producto-imagen">
+                            {% else %}
+                                <div class="producto-imagen sin-imagen-placeholder">
+                                    <p>Sin imagen</p>
+                                </div>
+                            {% endif %}
+                        <div class="contenedor-id-nombre">
+                            <p class="id-producto"> #{{ "%05d"|format(item.id_producto) }} </p>
+                            <p class="nombre-producto">{{ item.nombre }}</p>
+                        </div>
+                        </div>
+                        <div class="contenedor-precio-boton">
+                            <h3 class="precio-producto">${{ "{:,.0f}".format(item.precio|float) }}</h3>
+                            <button formaction="{{ url_for('vender.eliminar', index=loop.index0) }}" type="submit" class="boton-eliminar">🗑</button>
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% endif %}
+
+                <section id="contenedor-resultado">
+                    <section class="search-container">
+                        <input id="campo-busqueda" type="text" name="q" placeholder="Buscar por ID">
+                        <button formaction="{{ url_for('vender.agregar') }}" type="submit">+</button>
+                        {% if mensaje_busqueda %}
+                            <p style="
+                            margin-top: 20px;
+                            margin-left: 30px;
+                            font-size: 23px;
+                            font-weight:bold;
+                            color:
+                            {% if mensaje_busqueda.tipo=='error' %}
+                            #8B0000
+                            {% else %}
+                            #006400
+                            {% endif %}
+                            ;">
+                            {{ mensaje_busqueda.texto }}
+                            </p>
+                        {% endif %}
+                    </section>
+                    <div class="bloque-descuento">
+                        <p class="dato">Descuento</p>
+                        <p style="color:white;font-size:20px;margin-top:0;">$</p>
+                        <input id="campo-descuento" name="descuento" type="text" inputmode="numeric" value="{{ session.get('descuento_temp','0') }}" >
+                    </div>
+                    <p class="dato">Cantidad perfumes: <span>{{ carrito|length }}</span></p>
+                    <h3 id="total" data-subtotal="{{ total }}">Total: <span id="valor-total">${{ "{:,.0f}".format(total) }}</span></h3>
+                </section>
+            </section>
+        </section>
+
+                        {% if errores.carrito %}
+                        <p style="color:red;font-weight:bold; user-select: all;">
+                            {{ errores.carrito }}
+                        </p>
+                        {% endif %}
+
+            <section id="contenedor-botones">
+                <button type="submit" class = "boton vender">Vender</button>
+                <button formaction="{{ url_for('vender.descartar') }}" type="submit" class = "boton descartar">Descartar</button>
+                {% if factura %}
+                    <a href="{{ url_for('vender.descargar_factura', nombre_archivo=factura) }}" class = "boton factura"> Descargar factura PDF </a>
+                {% endif %}
+            </section>
+        </form>
+    </main>
+
+    {% if venta_exitosa %}
+
+        <div id="notificacion-exito"> Productos vendidos exitosamente ✓ </div>
+
+        <script> 
+
+        setTimeout(function(){
+        document.getElementById("notificacion-exito").style.opacity="0";
+        setTimeout(function(){
+        document.getElementById("notificacion-exito").remove();
+        },500);
+        },3500);
+
+        </script>
+
+    {% endif %}
+
+    {% if carrito_vacio %}
+    <div id="notificacion-carrito-vacio">
+        Agrega un producto al carrito de compras ⚠ 
+    </div>
+    {% endif %}
+
+    <script>
+
+    const descuentoInput = document.getElementById("campo-descuento");
+
+    const totalElemento = document.getElementById("total");
+
+    const valorTotal = document.getElementById("valor-total");
+
+    const subtotal = parseFloat(
+        totalElemento.dataset.subtotal
+    );
+
+    function actualizarTotal() {
+
+        let texto = descuentoInput.value.replace(/\D/g, "");
+
+        descuentoInput.value = texto;
+
+        let descuento = parseFloat(texto) || 0;
+
+        if (descuento > subtotal) {
+            descuento = subtotal;
+            descuentoInput.value = subtotal;
+        }
+
+        const totalFinal = subtotal - descuento;
+
+        valorTotal.textContent =
+            "$" +
+            totalFinal.toLocaleString(
+                "es-CO",
+                {
+                    maximumFractionDigits: 0
+                }
+            );
+    }
+
+    descuentoInput.addEventListener(
+        "input",
+        actualizarTotal
+    );
+
+    // Calcula el total cuando la página se carga
+    actualizarTotal();
+
+    </script>
+
+
+</body>
+</html>

@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Reportes Orv</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/reportes.css') }}">
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='imagenes/favicon-32x32.png') }}?v=2">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Alata&display=swap" rel="stylesheet">
+
+</head>
+<body>
+
+    <header>
+        <div id="contenedor-logo-titulo">
+            <img src="{{ url_for('static', filename='imagenes/orvstock-icon.png') }}" id="orvstock-icon">
+
+            <div id="titulo-dueño">
+                <p id="titulo-icon">OrvStock</p>
+                <p id="dueño">Jessica De la Peña</p>
+            </div>
+        </div>
+
+        <nav id="contenedor-navegacion">
+            <div class="contenedor-navegacion-imagen-elemento">
+                <img src="{{ url_for('static', filename='imagenes/inventario-icon.png') }}" class="imagen-navegacion">
+                <a href="{{ url_for('inventario.index') }}" class="elemento-navegacion"> Inventario </a>
+            </div>
+
+            <div class="contenedor-navegacion-imagen-elemento">
+                <img src="{{ url_for('static', filename='imagenes/ventas-icon.PNG') }}" class="imagen-navegacion">
+                <a href="{{ url_for('vender.ventas') }}" class="elemento-navegacion"> Vender </a>
+            </div>
+
+            <div class="contenedor-navegacion-imagen-elemento">
+                <img src="{{ url_for('static', filename='imagenes/historialmovimiento-icon.PNG') }}" class="imagen-navegacion">
+                <a href="{{ url_for('historial.historial')}}" class="elemento-navegacion">Historial de movimiento</a>
+            </div>
+
+            <div class="contenedor-navegacion-imagen-elemento ubicacion">
+                <img src="{{ url_for('static', filename='imagenes/reportes-icon.PNG') }}" class="imagen-navegacion">
+                <p class="elemento-navegacion"> Reportes </p> 
+            </div>
+        </nav>
+    </header>
+
+    <section id="contenedor-kpi">
+
+        <div class="kpi">
+            <h3 class="titulo-kpi">Inversion</h3>
+            <p class="valor-kpi">{{ kpis.inversion }}</p>
+        </div>
+        <div class="kpi">
+            <h3 class="titulo-kpi">Ganancias reales</h3>
+            <p class="valor-kpi">{{ kpis.ganancia }}</p>
+        </div>
+        <div class="kpi">
+            <h3 class="titulo-kpi">Clientes</h3>
+            <p class="valor-kpi">{{ kpis.clientes }}</p>
+        </div>
+        <div class="kpi">
+            <h3 class="titulo-kpi">Ventas</h3>
+            <p class="valor-kpi">{{ kpis.ventas }}</p>
+        </div>
+
+    </section>
+
+    <main>
+
+        <section id="contenedor-dashboard">
+
+            <div class="grafica">
+                <h2>Ventas por Marca</h2>
+                <canvas id="graficaMarca"></canvas>
+            </div>
+
+            <div class="grafica">
+                <h2>Productos con mayor Stock</h2>
+                <canvas id="graficaStock"></canvas>
+            </div>
+
+            <div class="grafica">
+                <h2>Productos más vendidos</h2>
+                <canvas id="graficaVendidos"></canvas>
+            </div>
+
+            <div class="grafica">
+                <h2>Ventas por Mes</h2>
+                <canvas id="graficaMes"></canvas>
+            </div>
+
+        </section>
+
+
+        <section id="contenedor-reportes">
+            <h2 class="titulo-seccion"> Reportes PDF </h2>
+
+            <div id="contenedor-botones-reportes">
+                <a href="{{ url_for('reportes.pdf_clientes') }}" class="boton-reporte">
+                    👥
+                    <span>Clientes actuales</span>
+                </a>
+
+                <a href="{{ url_for('reportes.pdf_productos') }}" class="boton-reporte">
+                    📦
+                    <span>Productos actuales</span>
+                </a>
+
+                <a href="{{ url_for('reportes.pdf_facturas') }}" class="boton-reporte">
+                    🧾
+                    <span>Facturas actuales</span>
+                </a>
+
+                <a href="{{ url_for('reportes.pdf_ventas') }}" class="boton-reporte">
+                    ✅
+                    <span>Ventas actuales</span>
+                </a>
+            </div>
+        </section>
+
+
+    </main>
+
+   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <script>
+        Chart.defaults.color="#d9d9d9";
+        Chart.defaults.font.family="Alata";
+        Chart.defaults.plugins.legend.labels.color="#ececec";
+
+        /*Ventas por marca*/
+        new Chart(document.getElementById("graficaMarca"),{type:"bar",data:{labels:{{ marcas|tojson }},datasets:[{data:{{ ventas_marca|tojson }},backgroundColor:"#FFD700",hoverBackgroundColor:"#FFE95A",borderRadius:10,borderSkipped:false,maxBarThickness:45}]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:"nearest",intersect:true},plugins:{legend:{display:false},tooltip:{displayColors:true,callbacks:{label:function(c){return c.label+": "+c.raw;}}}},scales:{x:{grid:{display:false},ticks:{color:"#dcdcdc"}},y:{grid:{color:"rgba(255,255,255,.08)"},ticks:{color:"#dcdcdc"}}}}});
+
+        /*Productos con mayor stock*/
+
+        new Chart(document.getElementById("graficaStock"),{type:"bar",data:{labels:{{ nombres_stock|tojson }},datasets:[{data:{{ stock_productos|tojson }},backgroundColor:"#9B8EAF",borderRadius:10,borderSkipped:false}]},options:{indexAxis:"y",responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{grid:{color:"rgba(255,255,255,.08)"},ticks:{color:"#dcdcdc"}},y:{grid:{display:false},ticks:{color:"#dcdcdc"}}}}});
+
+        
+        /*Productos mas vendidos*/
+
+        new Chart(document.getElementById("graficaVendidos"),{
+            type:"doughnut",
+            data:{
+                labels:{{ nombres_vendidos|tojson }},
+                datasets:[{
+                    data:{{ cantidad_vendida|tojson }},
+                    backgroundColor:[
+                        "#FFD700",
+                        "#9B8EAF",
+                        "#6E5A89",
+                        "#53356D"
+                    ],
+                    borderColor:"#19082B",
+                    borderWidth:4,
+                    hoverOffset:18
+                }]
+            },
+            options:{
+                responsive:true,
+                maintainAspectRatio:false,
+                cutout:"58%",
+                plugins:{
+                    legend:{
+                        position:"bottom"
+                    },
+                    tooltip:{
+                        callbacks:{
+                            label:function(context){
+                                return context.label+": "+context.raw;
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        /*Ventas por mes*/
+
+        new Chart(document.getElementById("graficaMes"),{type:"bar",data:{labels:{{ meses|tojson }},datasets:[{data:{{ ventas_mes|tojson }},backgroundColor:"#9B8EAF",hoverBackgroundColor:"#B9AED1",borderRadius:10,borderSkipped:false,maxBarThickness:45}]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:"nearest",intersect:true},plugins:{legend:{display:false},tooltip:{displayColors:true,callbacks:{label:function(c){return c.label+": $"+c.raw.toLocaleString();}}}},scales:{x:{grid:{display:false},ticks:{color:"#dcdcdc"}},y:{beginAtZero:true,grid:{color:"rgba(255,255,255,.08)"},ticks:{color:"#dcdcdc",callback:function(v){return v>=1000000?(v/1000000)+"M":v;}}}}}});
+    </script>
+
+</body>
+</html>

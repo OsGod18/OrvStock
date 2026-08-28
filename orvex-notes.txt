@@ -1,0 +1,1521 @@
+Necesito verificar calculo en "Posibles ganancias" de "inventario.html" y "ganancias reales" de "reportes.html".
+
+Las ganancias posibles se calculan en "ganancia + precio_envio"
+
+para las ganancias reales en "reportes.html", tambien se usa la misma formula que "ganancias posibles" pero aplicada para todos los productos que se vendieron, tambien, se debe tener en cuenta las perdidas de "historial-movimiento.html".
+
+Necesito que modifiques lo siguiente:
+
+    -el calculo que muestra "Posibles ganancias" con "ganancia + precio_envio" de todo el inventario actual
+    - el calculo que muestra "Ganancias reales" con "(ganancia + precio_envio) - perdidas" de todas las ventas actuales
+
+
+Dame el codigo corregido (listo para copiar y pegar) para esta funcion con su ubicacion exacta
+
+Codigo de "inventario.py":
+
+---
+
+from flask import Blueprint, render_template, request, jsonify
+from database import get_db_connection
+from werkzeug.utils import secure_filename
+import os
+import re
+
+inventario_bp = Blueprint('inventario', __name__, url_prefix='')
+
+# Configuración para carga de archivos
+UPLOAD_FOLDER = os.path.join('static', 'imagenes_productos')
+ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif', 'webp'}
+
+def allowed_file(filename):
+    """Verifica si el archivo es permitido"""
+    return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+
+def obtener_kpis():
+    """Calcula los KPI: Referencias, Unidades, Valor Total"""
+    try:
+        conn = get_db_connection()
+        with conn.cursor() as cursor:
+            cursor.execute('''
+                SELECT 
+                    COUNT(*) as referencias,
+                    COALESCE(SUM(stock), 0) as unidades,
+                    COALESCE(SUM(precio_total * stock), 0) as valor_total
+                FROM productos 
+                WHERE activo = TRUE
+            ''')
+            resultado = cursor.fetchone()
+        
+            cursor.execute("""
+                SELECT
+                COALESCE(
+                    SUM(
+                        (ganancia + precio_envio) * stock
+                    ),
+                0) AS ganancia
+                FROM productos
+                WHERE activo=TRUE;
+            """)
+        conn.close()
+        
+        ganancia = cursor.fetchone()["ganancia"]
+        referencias = resultado['referencias'] or 0
+        unidades = resultado['unidades'] or 0
+        valor_total = resultado['valor_total'] or 0
+        
+        return {
+            'referencias': referencias,
+            'unidades': unidades,
+            'ganancia': "${:,.0f}".format(ganancia), 
+            'valor_total': f"${valor_total:,.0f}"
+
+        }
+    except Exception as e:
+        print(f"Error en obtener_kpis: {e}")
+        return {'referencias': 0, 'unidades': 0, 'valor_total': '$0'}
+
+def obtener_productos(filtro=None):
+    """Obtiene los productos activos, opcionalmente filtrando por búsqueda"""
+    try:
+        conn = get_db_connection()
+        with conn.cursor() as cursor:
+            if filtro:
+                # Buscar por ID, Nombre o Marca
+                query = """
+                SELECT *
+                FROM productos
+                WHERE activo = TRUE
+                AND (
+                    LPAD(id_producto,5,'0') LIKE %s
+                    OR LOWER(nombre) LIKE %s
+                    OR LOWER(marca) LIKE %s
+                )
+                ORDER BY id_producto DESC
+                """
+
+                patron_id = f"%{filtro}%"
+                patron_texto = f"%{filtro.lower()}%"
+
+                cursor.execute(
+                    query,
+                    (
+                        patron_id,
+                        patron_texto,
+                        patron_texto
+                    )
+                )
+                patron = f"%{filtro}%"
+                cursor.execute(query, (patron, patron, patron))
+            else:
+                cursor.execute('''
+                    SELECT * FROM productos 
+                    WHERE activo = TRUE 
+                    ORDER BY id_producto DESC
+                ''')
+            
+            productos = cursor.fetchall()
+        conn.close()
+        
+        return productos
+    except Exception as e:
+        print(f"Error en obtener_productos: {e}")
+        return []
+
+def registrar_historial( tipo_movimiento, id_producto, nombre_producto, marca_producto, imagen_presentacion, precio, cantidad, cliente=None, id_venta=None, razon_eliminacion=None):
+
+    try:
+        conn = get_db_connection()
+        with conn.cursor() as cursor:
+            cursor.execute("""
+            INSERT INTO historial_movimientos(
+                tipo_movimiento,
+                id_producto,
+                id_venta,
+                nombre_producto,
+                marca_producto,
+                imagen_presentacion,
+                precio_total,
+                cantidad,
+                cliente,
+                razon_eliminacion
+            )
+            VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            """,
+            (
+                tipo_movimiento,
+                id_producto,
+                id_venta,
+                nombre_producto,
+                marca_producto,
+                imagen_presentacion,
+                precio,
+                cantidad,
+                cliente,
+                razon_eliminacion
+            ))
+            conn.commit()
+        conn.close()
+
+    except Exception as e:
+        print(e)
+
+@inventario_bp.route('/')
+def index():
+    """Página principal del inventario"""
+    productos = obtener_productos()
+    kpis = obtener_kpis()
+    
+    return render_template('inventario.html', productos=productos, kpis=kpis)
+
+@inventario_bp.route('/buscar', methods=['GET'])
+def buscar():
+    """Busca productos por ID, Nombre o Marca"""
+    filtro = request.args.get('q', '').strip()
+    
+    if filtro:
+        productos = obtener_productos(filtro)
+    else:
+        productos = obtener_productos()
+    
+    kpis = obtener_kpis()
+    
+    return render_template('inventario.html', productos=productos, kpis=kpis, filtro_activo=True)
+
+@inventario_bp.route('/api/eliminar/<int:producto_id>', methods=['DELETE'])
+def eliminar_producto(producto_id):
+    """Marca el producto como inactivo (eliminación lógica)"""
+    data = request.get_json()
+    razon = data.get("razon", "").strip()
+    try:
+        conn = get_db_connection()
+        with conn.cursor() as cursor:
+            # Obtener datos del producto antes de eliminar
+            cursor.execute('SELECT * FROM productos WHERE id_producto = %s', (producto_id,))
+            producto = cursor.fetchone()
+            
+            if not producto:
+                return jsonify({'success': False, 'error': 'Producto no encontrado'}), 404
+            
+            # Marcar como inactivo
+            cursor.execute('UPDATE productos SET activo = FALSE WHERE id_producto = %s', (producto_id,))
+            conn.commit()
+            
+            # Registrar en historial
+            registrar_historial(
+                "ELIMINADO",
+                producto["id_producto"],
+                producto["nombre"],
+                producto["marca"],
+                producto["imagen_presentacion"],
+                producto["precio_total"],
+                0,
+                None,
+                None,
+                razon
+            )
+        
+        conn.close()
+        
+        return jsonify({'success': True, 'mensaje': 'Producto eliminado correctamente'})
+    except Exception as e:
+        print(f"Error al eliminar: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+@inventario_bp.route('/api/obtener-producto/<int:producto_id>', methods=['GET'])
+def obtener_producto_detalle(producto_id):
+    """Obtiene los datos de un producto para editar"""
+    try:
+        conn = get_db_connection()
+        with conn.cursor() as cursor:
+            cursor.execute('''
+                SELECT * FROM productos 
+                WHERE id_producto = %s AND activo = TRUE
+            ''', (producto_id,))
+            producto = cursor.fetchone()
+        conn.close()
+        
+        if not producto:
+            return jsonify({'success': False, 'error': 'Producto no encontrado'}), 404
+        
+        return jsonify({
+            'success': True,
+            'producto': {
+                'id': producto['id_producto'],
+                'nombre': producto['nombre'],
+                'marca': producto['marca'],
+                'precio_producto': producto['precio_producto'],
+                'precio_envio': producto['precio_envio'],
+                'ganancia': producto['ganancia'],
+                'precio_total': producto['precio_total'],
+                'cantidad_ml': producto['cantidad_ml'],
+                'stock': producto['stock'],
+                'imagen_presentacion': producto['imagen_presentacion']
+            }
+        })
+    except Exception as e:
+        print(f"Error al obtener producto: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+@inventario_bp.route('/api/actualizar-producto/<int:producto_id>', methods=['PUT'])
+def actualizar_producto(producto_id):
+    """Actualiza los datos de un producto"""
+    try:
+        data = request.get_json()
+        
+        # Validaciones básicas
+        campos_requeridos = ['nombre', 'marca', 'precio_producto', 'precio_envio', 'ganancia', 'stock']
+        if not all(data.get(campo) for campo in campos_requeridos if campo != 'stock'):
+            return jsonify({'success': False, 'error': 'Todos los campos son obligatorios'}), 400
+        
+        # Validar que precio y stock sean números
+        try:
+            precio_producto = float(data['precio_producto'])
+            precio_envio = float(data['precio_envio'])
+            ganancia = float(data['ganancia'])
+            stock = int(data['stock'])
+            if precio_producto <= 0:
+                return jsonify({'success': False, 'error': 'Precio debe ser mayor que 0'}), 400
+            if precio_envio <= 0:
+                return jsonify({'success': False, 'error': 'Precio debe ser mayor que 0'}), 400
+            if ganancia <= 0:
+                return jsonify({'success': False, 'error': 'Precio debe ser mayor que 0'}), 400
+            if stock < 0:
+                return jsonify({'success': False, 'error': 'Stock no puede ser negativo'}), 400
+        except ValueError:
+            return jsonify({'success': False, 'error': 'Precio debe ser número y Stock debe ser entero'}), 400
+        
+        nombre = data.get('nombre', '').strip()
+        marca = data.get('marca', '').strip()
+        cantidad_ml = data.get('cantidad_ml', '').strip()
+        
+        # Validar que no haya caracteres especiales en los campos de texto
+        campos_texto = {'nombre': nombre, 'marca': marca, 'cantidad_ml': cantidad_ml}
+        patron_especiales = r'^[a-zA-Z0-9\s\-áéíóúÁÉÍÓÚñÑ]*$'
+        
+        for campo, valor in campos_texto.items():
+            if valor and not re.match(patron_especiales, valor):
+                return jsonify({'success': False, 'error': f'{campo.capitalize()} contiene caracteres no permitidos'}), 400
+        
+        conn = get_db_connection()
+        with conn.cursor() as cursor:
+            cursor.execute("""
+            SELECT *
+            FROM productos
+            WHERE id_producto=%s
+            AND activo=TRUE
+            """,(producto_id,))
+
+            producto_actual = cursor.fetchone()
+
+            if not producto_actual:
+                return jsonify({ 'success':False, 'error':'Producto no encontrado' }),404
+            stock_anterior = producto_actual["stock"]
+
+            cursor.execute('''
+                UPDATE productos 
+                SET nombre = %s, marca = %s, precio_producto=%s, precio_envio=%s, ganancia=%s, cantidad_ml = %s, stock = %s
+                WHERE id_producto = %s AND activo = TRUE
+            ''', (nombre, marca, precio_producto, precio_envio, ganancia, cantidad_ml, stock, producto_id))
+
+            cantidad_surtida = stock - stock_anterior
+            conn.commit()
+
+            if cantidad_surtida > 0:
+                precio_total = ( precio_producto + precio_envio + ganancia)
+                registrar_historial( "SURTIDO", producto_id, nombre, marca, producto_actual["imagen_presentacion"], precio_total, cantidad_surtida, None)
+        
+        conn.close()
+        
+        return jsonify({'success': True, 'mensaje': 'Producto actualizado correctamente'})
+    except Exception as e:
+        print(f"Error al actualizar: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+@inventario_bp.route('/api/crear-producto', methods=['POST'])
+def crear_producto():
+    """Crea un nuevo producto con opción de subir imagen"""
+    try:
+        # Crear carpeta si no existe
+        if not os.path.exists(UPLOAD_FOLDER):
+            os.makedirs(UPLOAD_FOLDER)
+        
+        nombre = request.form.get("nombre","").strip().lower()
+        marca = request.form.get("marca","").strip().lower()
+        precio_producto = request.form.get("precio_producto", "")
+        precio_envio = request.form.get("precio_envio", "")
+        ganancia = request.form.get("ganancia", "")
+        cantidad_ml = request.form.get('cantidad_ml', '').strip()
+        stock = request.form.get('stock', '')
+        
+        # Validaciones básicas
+        if not all([ nombre, marca, precio_producto, precio_envio, ganancia, stock]):
+            return jsonify({'success': False, 'error': 'Todos los campos son obligatorios'}), 400
+        
+        # Validar que precio y stock sean números
+        try:
+            precio_producto = float(precio_producto)
+            precio_envio = float(precio_envio)
+            ganancia = float(ganancia)
+
+            precio_total = (
+                precio_producto
+                + precio_envio
+                + ganancia
+            )
+            precio_total = float(precio_total)
+            stock = int(stock)
+            if precio_producto <= 0:
+                return jsonify({'success': False, 'error': 'Precio debe ser mayor que 0'}), 400
+            if precio_envio <= 0:
+                return jsonify({'success': False, 'error': 'Precio debe ser mayor que 0'}), 400
+            if ganancia <= 0:
+                return jsonify({'success': False, 'error': 'Precio debe ser mayor que 0'}), 400
+            if precio_total <= 0:
+                return jsonify({'success': False, 'error': 'Precio debe ser mayor que 0'}), 400
+            if stock < 0:
+                return jsonify({'success': False, 'error': 'Stock no puede ser negativo'}), 400
+        except ValueError:
+            return jsonify({'success': False, 'error': 'Precio debe ser número y Stock debe ser entero'}), 400
+        
+        # Validar caracteres especiales
+        campos_texto = {'nombre': nombre, 'marca': marca, 'cantidad_ml': cantidad_ml}
+        patron_especiales = r'^[a-zA-Z0-9\s\-áéíóúÁÉÍÓÚñÑ]*$'
+        
+        for campo, valor in campos_texto.items():
+            if valor and not re.match(patron_especiales, valor):
+                return jsonify({'success': False, 'error': f'{campo.capitalize()} contiene caracteres no permitidos'}), 400
+        
+        # Manejar carga de imagen
+        imagen_presentacion = 'sin-imagen.png'
+        
+        if 'imagen' in request.files:
+            archivo = request.files['imagen']
+            
+            if archivo and archivo.filename != '' and allowed_file(archivo.filename):
+                # Generar nombre único para la imagen
+                ext = archivo.filename.rsplit('.', 1)[1].lower()
+                # Usar timestamp + nombre para evitar conflictos
+                import time
+                nombre_archivo = f"producto_{int(time.time())}_{secure_filename(nombre)}.{ext}"
+                
+                # Guardar archivo
+                ruta_archivo = os.path.join(UPLOAD_FOLDER, nombre_archivo)
+                archivo.save(ruta_archivo)
+                
+                imagen_presentacion = nombre_archivo
+        
+        # Guardar en BD
+        conn = get_db_connection()
+        with conn.cursor() as cursor:
+            cursor.execute('''
+                INSERT INTO productos
+                    ( nombre, marca, precio_producto, precio_envio, ganancia, cantidad_ml, stock, imagen_presentacion )
+                    VALUES
+                    (%s,%s,%s,%s,%s,%s,%s,%s)
+            ''', (nombre, marca, precio_producto, precio_envio, ganancia, cantidad_ml, stock, imagen_presentacion))
+            conn.commit()
+            
+            producto_id = cursor.lastrowid
+            
+            # Registrar en historial
+            descripcion = f"{nombre} (#{producto_id:05d})"
+            registrar_historial(
+                "AGREGADO",
+                producto_id,
+                nombre,
+                marca,
+                imagen_presentacion,
+                precio_total,
+                stock,
+                None
+            )
+        
+        conn.close()
+        
+        return jsonify({
+            'success': True,
+            'mensaje': 'Producto creado correctamente',
+            'id': producto_id
+        })
+    except Exception as e:
+        print(f"Error al crear: {e}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+
+---
+
+Codigo de "reportes.py":
+
+---
+
+import io
+import os
+import time
+from datetime import datetime
+from xml.sax.saxutils import escape
+from flask import Blueprint, send_file, render_template
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_CENTER, TA_RIGHT
+from reportlab.lib.pagesizes import letter
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.units import cm
+from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, HRFlowable
+from database import get_db_connection
+
+reportes_bp = Blueprint("reportes", __name__, url_prefix="/reportes")
+
+# ============================================================
+# PÁGINA PRINCIPAL DE REPORTES
+# ============================================================
+
+@reportes_bp.route("/")
+def reportes():
+
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    # Inversión total
+    cursor.execute("""
+        SELECT
+        COALESCE(SUM(precio_producto * stock),0) AS inversion
+        FROM productos
+        WHERE activo=TRUE
+    """)
+    inversion = cursor.fetchone()["inversion"]
+
+    # Ganancia total
+    cursor.execute("""
+        SELECT
+        COALESCE(
+            SUM(
+                (dv.precio_unitario - p.precio_producto)
+                * dv.cantidad_vendida
+            ),
+        0) AS ganancia
+        FROM detalle_ventas dv
+        INNER JOIN productos p
+        ON dv.id_producto = p.id_producto
+    """)
+
+    ganancia = cursor.fetchone()["ganancia"]
+
+    # Total clientes
+    cursor.execute("""
+        SELECT COUNT(*) AS clientes
+        FROM clientes
+    """)
+    clientes = cursor.fetchone()["clientes"]
+
+    # Total ventas
+    cursor.execute("""
+        SELECT COUNT(*) AS ventas
+        FROM ventas
+    """)
+    ventas = cursor.fetchone()["ventas"]
+
+    
+
+    kpis = { "inversion": "${:,.0f}".format(inversion), "ganancia": "${:,.0f}".format(ganancia), "clientes": clientes, "ventas": ventas }
+
+    #DASHBOARD VENTAS POR MARCA
+    cursor.execute("""
+    SELECT
+    p.marca,
+    SUM(dv.cantidad_vendida) AS cantidad
+    FROM detalle_ventas dv
+    INNER JOIN productos p
+    ON dv.id_producto=p.id_producto
+    GROUP BY p.marca
+    ORDER BY cantidad ASC
+    """)
+
+    datos=cursor.fetchall()
+
+    marcas = [fila["marca"] for fila in datos]
+    ventas_marca = [float(fila["cantidad"]) for fila in datos]
+
+    #DASHBOARD PRODUCTOS CON MAYOR STOCK
+    cursor.execute("""
+    SELECT nombre, stock
+    FROM productos
+    WHERE activo=TRUE
+    ORDER BY stock ASC
+    LIMIT 8
+    """)
+
+    datos=cursor.fetchall()
+
+    nombres_stock = [fila["nombre"] for fila in datos]
+    stock_productos = [int(fila["stock"]) for fila in datos]
+
+    #PRODUCTOS MAS VENDIDOS
+    cursor.execute("""
+    SELECT
+    p.nombre,
+    SUM(dv.cantidad_vendida) AS cantidad
+    FROM detalle_ventas dv
+    INNER JOIN productos p
+    ON dv.id_producto=p.id_producto
+    GROUP BY p.nombre
+    ORDER BY cantidad DESC
+    LIMIT 4
+    """)
+
+    datos=cursor.fetchall()
+
+    nombres_vendidos=[fila["nombre"] for fila in datos]
+    cantidad_vendida=[int(fila["cantidad"]) for fila in datos]
+
+    cursor.execute("""
+    SELECT
+    MONTH(fecha_venta) AS numero_mes,
+    COALESCE(SUM(total_venta),0) AS total
+    FROM ventas
+    WHERE MONTH(fecha_venta) BETWEEN 6 AND 12
+    GROUP BY numero_mes
+    ORDER BY numero_mes
+    """)
+
+    datos=cursor.fetchall()
+
+    mapa={ 6:0, 7:0, 8:0, 9:0, 10:0, 11:0, 12:0 }
+
+    for fila in datos:
+        mapa[fila["numero_mes"]]=float(fila["total"])
+
+    meses=[ "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic" ]
+
+    ventas_mes=[ mapa[6], mapa[7], mapa[8], mapa[9], mapa[10], mapa[11], mapa[12] ]
+
+    cursor.close()
+    conn.close()
+
+    return render_template( "reportes.html", kpis=kpis, marcas=marcas, ventas_marca=ventas_marca, nombres_stock=nombres_stock, stock_productos=stock_productos, nombres_vendidos=nombres_vendidos, cantidad_vendida=cantidad_vendida, meses=meses, ventas_mes=ventas_mes)
+
+# =====================================================
+# COLORES ORVEX
+# =====================================================
+COLOR_MORADO = colors.HexColor("#19082B")
+COLOR_LAVANDA = colors.HexColor("#9B8EAF")
+COLOR_DORADO = colors.HexColor("#9A7B00")
+COLOR_FONDO = colors.HexColor("#F7F5FB")
+COLOR_TEXTO = colors.HexColor("#333333")
+
+# =====================================================
+# ESTILOS
+# =====================================================
+ESTILOS = getSampleStyleSheet()
+
+ESTILO_MARCA = ParagraphStyle(
+    "marca",
+    parent=ESTILOS["Title"],
+    fontName="Times-Bold",
+    fontSize=28,
+    alignment=TA_CENTER,
+    textColor=colors.HexColor("#FFD700"),
+    spaceAfter=2
+)
+
+ESTILO_SUBTITULO = ParagraphStyle(
+    "subtitulo",
+    parent=ESTILOS["Normal"],
+    fontName="Times-Italic",
+    fontSize=11,
+    alignment=TA_CENTER,
+    textColor=colors.white
+)
+
+ESTILO_TITULO = ParagraphStyle(
+    "titulo",
+    parent=ESTILOS["Heading1"],
+    fontName="Helvetica-Bold",
+    fontSize=14,
+    textColor=COLOR_MORADO
+)
+
+ESTILO_NORMAL = ParagraphStyle(
+    "normal",
+    parent=ESTILOS["Normal"],
+    fontName="Helvetica",
+    fontSize=10,
+    textColor=COLOR_TEXTO
+)
+
+ESTILO_NORMAL_D = ParagraphStyle(
+    "normal_d",
+    parent=ESTILO_NORMAL,
+    alignment=TA_RIGHT
+)
+
+ESTILO_HEADER = ParagraphStyle(
+    "header",
+    parent=ESTILOS["Normal"],
+    fontName="Helvetica-Bold",
+    fontSize=9,
+    alignment=TA_CENTER,
+    textColor=colors.white
+)
+
+ESTILO_CELDA = ParagraphStyle(
+    "celda",
+    parent=ESTILOS["Normal"],
+    fontName="Helvetica",
+    fontSize=9,
+    alignment=TA_CENTER,
+    textColor=COLOR_TEXTO
+)
+
+ESTILO_TOTAL = ParagraphStyle(
+    "total",
+    parent=ESTILOS["Normal"],
+    fontName="Helvetica-Bold",
+    fontSize=12,
+    alignment=TA_RIGHT,
+    textColor=COLOR_DORADO
+)
+
+# =====================================================
+# ENCABEZADO Y AUXILIARES (Refactorizados/Corregidos)
+# =====================================================
+def agregar_encabezado(doc, elementos, titulo):
+    encabezado = Table([
+        [Paragraph("ORVEX", ESTILO_MARCA)],
+        [Paragraph("Perfumería de Jessica De la Peña — " + titulo, ESTILO_SUBTITULO)]
+    ], colWidths=[doc.width])
+    encabezado.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), COLOR_MORADO),
+        ("TOPPADDING", (0, 0), (-1, 0), 14),
+        ("BOTTOMPADDING", (0, -1), (-1, -1), 14)
+    ]))
+    elementos.append(encabezado)
+    elementos.append(Spacer(1, 0.6 * cm))
+
+def agregar_info(doc, elementos, titulo):
+    fecha = datetime.now().strftime("%d/%m/%Y - %I:%M %p")
+    tabla = Table([
+        [Paragraph(titulo, ESTILO_TITULO), Paragraph("Generado: " + fecha, ESTILO_NORMAL_D)]
+    ], colWidths=[doc.width / 2, doc.width / 2])
+    tabla.setStyle(TableStyle([
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE")
+    ]))
+    elementos.append(tabla)
+    elementos.append(Spacer(1, 0.2 * cm))
+    elementos.append(HRFlowable(width="100%", color=COLOR_LAVANDA, thickness=1))
+    elementos.append(Spacer(1, 0.5 * cm))
+
+def agregar_tabla(elementos, encabezados, filas, anchos):
+    datos = [[Paragraph(escape(str(col)), ESTILO_HEADER) for col in encabezados]]
+    for fila in filas:
+        datos.append([Paragraph(escape(str(valor)), ESTILO_CELDA) for valor in fila])
+    
+    tabla = Table(datos, colWidths=anchos, repeatRows=1)
+    tabla.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), COLOR_MORADO),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("TOPPADDING", (0, 0), (-1, -1), 6),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, COLOR_FONDO]),
+        ("LINEBELOW", (0, 0), (-1, -1), 0.3, COLOR_LAVANDA),
+        ("GRID", (0, 0), (-1, -1), 0.2, COLOR_LAVANDA),
+        ("ALIGN", (0, 0), (-1, -1), "CENTER")
+    ]))
+    elementos.append(tabla)
+
+def agregar_pie(elementos):
+    elementos.append(Spacer(1, 0.9 * cm))
+    elementos.append(HRFlowable(width="60%", color=colors.HexColor("#FFD700"), thickness=0.8, hAlign="CENTER"))
+    elementos.append(Spacer(1, 0.4 * cm))
+    elementos.append(Paragraph("Reporte generado automáticamente por ORVSTOCK", ParagraphStyle("pie", parent=ESTILO_NORMAL, alignment=TA_CENTER, textColor=COLOR_MORADO, fontName="Times-Italic")))
+    elementos.append(Paragraph("Jessica De la Peña — CEO ORVEX", ParagraphStyle("firma", parent=ESTILO_NORMAL, alignment=TA_CENTER, textColor=COLOR_DORADO, fontName="Times-Bold")))
+
+
+
+def _crear_encabezado(titulo):
+    elementos = []
+    encabezado = Table([[Paragraph("ORVEX", ESTILO_MARCA)], [Paragraph("Perfumería de Jessica De la Peña — " + titulo, ESTILO_SUBTITULO)]], colWidths=[450])
+    encabezado.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), COLOR_MORADO),
+        ("TOPPADDING", (0, 0), (-1, 0), 14),
+        ("BOTTOMPADDING", (0, -1), (-1, -1), 14),
+        ("ALIGN", (0, 0), (-1, -1), "CENTER")
+    ]))
+    elementos.append(encabezado)
+    elementos.append(Spacer(1, 0.4 * cm))
+    
+    fecha = datetime.now().strftime("%d/%m/%Y - %I:%M %p")
+    tabla_info = Table([[Paragraph(titulo, ESTILO_TITULO), Paragraph("Generado: " + fecha, ESTILO_NORMAL_D)]], colWidths=[225, 225])
+    tabla_info.setStyle(TableStyle([("BOTTOMPADDING", (0, 0), (-1, -1), 4), ("VALIGN", (0, 0), (-1, -1), "MIDDLE")]))
+    elementos.append(tabla_info)
+    elementos.append(HRFlowable(width="100%", color=COLOR_LAVANDA, thickness=1))
+    elementos.append(Spacer(1, 0.4 * cm))
+    return elementos
+
+def _crear_tabla(filas, anchos):
+    datos = []
+    datos.append([Paragraph(escape(str(col)), ESTILO_HEADER) for col in filas[0]])
+    for fila in filas[1:]:
+        datos.append([Paragraph(escape(str(valor)), ESTILO_CELDA) for valor in fila])
+    
+    tabla = Table(datos, colWidths=anchos, repeatRows=1)
+    tabla.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), COLOR_MORADO),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("TOPPADDING", (0, 0), (-1, -1), 5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, COLOR_FONDO]),
+        ("LINEBELOW", (0, 0), (-1, -1), 0.3, COLOR_LAVANDA),
+        ("GRID", (0, 0), (-1, -1), 0.2, COLOR_LAVANDA),
+        ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE")
+    ]))
+    return tabla
+
+def _crear_footer():
+    elementos = []
+    elementos.append(Spacer(1, 0.6 * cm))
+    elementos.append(HRFlowable(width="60%", color=colors.HexColor("#FFD700"), thickness=0.8, hAlign="CENTER"))
+    elementos.append(Spacer(1, 0.3 * cm))
+    elementos.append(Paragraph("Reporte generado automáticamente por ORVSTOCK", ParagraphStyle("pie", parent=ESTILO_NORMAL, alignment=TA_CENTER, textColor=COLOR_MORADO, fontName="Times-Italic")))
+    elementos.append(Paragraph("Jessica De la Peña — CEO ORVEX", ParagraphStyle("firma", parent=ESTILO_NORMAL, alignment=TA_CENTER, textColor=COLOR_DORADO, fontName="Times-Bold")))
+    return elementos
+
+# ============================================================
+# REPORTE PDF - CLIENTES
+# ============================================================
+@reportes_bp.route("/clientes/pdf")
+def pdf_clientes():
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT id_cliente, nombre_completo, cc, telefono, correo
+        FROM clientes
+        ORDER BY nombre_completo
+    """)
+
+    
+    clientes = cursor.fetchall()
+    cursor.close()
+    conn.close()
+
+    buffer = io.BytesIO()
+
+    doc = SimpleDocTemplate( buffer, pagesize=letter, topMargin=1.5*cm, bottomMargin=1.5*cm, leftMargin=2*cm, rightMargin=2*cm )
+    elementos = []
+    
+    elementos.extend(_crear_encabezado("REPORTE DE CLIENTES"))
+    elementos.append(Paragraph("Listado actual de clientes registrados en OrvStock.", ESTILO_NORMAL))
+    elementos.append(Spacer(1, 0.4 * cm))
+
+    filas = [["ID", "Nombre", "Documento", "Teléfono", "Correo"]]
+    for c in clientes:
+        filas.append([
+            str(c["id_cliente"]),
+            c["nombre_completo"],
+            c["cc"],
+            c["telefono"] or "-",
+            c["correo"] or "-"
+        ])
+
+    tabla = _crear_tabla(filas, [1.2 * cm, 5 * cm, 3.2 * cm, 3.2 * cm, 5.4 * cm])
+    elementos.append(tabla)
+    elementos.append(Spacer(1, 0.8 * cm))
+    elementos.extend(_crear_footer())
+    
+    doc.build(elementos)
+
+    buffer.seek(0)
+
+    return send_file(
+        buffer,
+        as_attachment=True,
+        download_name="Clientes_OrvStock.pdf",
+        mimetype="application/pdf"
+    )
+
+# ============================================================
+# REPORTE PDF - PRODUCTOS
+# ============================================================
+@reportes_bp.route("/productos/pdf")
+def pdf_productos():
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT id_producto, nombre, marca, precio_producto, precio_envio, ganancia, precio_total, stock
+        FROM productos
+        WHERE activo=TRUE
+        ORDER BY nombre
+    """)
+    productos = cursor.fetchall()
+    cursor.close()
+    conn.close()
+
+    buffer = io.BytesIO()
+
+    doc = SimpleDocTemplate( buffer, pagesize=letter, topMargin=1.5*cm, bottomMargin=1.5*cm, leftMargin=2*cm, rightMargin=2*cm )
+    elementos = []
+
+    elementos.extend(_crear_encabezado("REPORTE DE PRODUCTOS"))
+    elementos.append(Paragraph("Listado actual del inventario registrado.", ESTILO_NORMAL))
+    elementos.append(Spacer(1, 0.4 * cm))
+
+    filas = [["ID", "Producto", "Marca", "Costo", "Envío", "Ganancia", "Venta", "Stock"]]
+    for p in productos:
+        filas.append([
+            str(p["id_producto"]),
+            p["nombre"],
+            p["marca"],
+            "$ {:,.0f}".format(p["precio_producto"]),
+            "$ {:,.0f}".format(p["precio_envio"]),
+            "$ {:,.0f}".format(p["ganancia"]),
+            "$ {:,.0f}".format(p["precio_total"]),
+            str(p["stock"])
+        ])
+
+    tabla = _crear_tabla(
+    filas,
+    [
+        1 * cm,    # ID
+        3.8 * cm,  # Producto
+        2.3 * cm,  # Marca
+        2.1 * cm,  # Costo
+        2.1 * cm,  # Envío
+        2.1 * cm,  # Ganancia
+        2.1 * cm,  # Venta
+        1.4 * cm   # Stock
+    ]
+)
+    elementos.append(tabla)
+    elementos.append(Spacer(1, 0.8 * cm))
+    elementos.extend(_crear_footer())
+
+    doc.build(elementos)
+
+    buffer.seek(0)
+
+    return send_file(
+        buffer,
+        as_attachment=True,
+        download_name="Productos_OrvStock.pdf",
+        mimetype="application/pdf"
+    )
+
+# ============================================================
+# REPORTE PDF - FACTURAS
+# ============================================================
+@reportes_bp.route("/facturas/pdf")
+def pdf_facturas():
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT id_factura, id_venta, ruta_pdf, fecha_generacion
+        FROM facturas
+        ORDER BY id_factura ASC
+    """)
+    facturas = cursor.fetchall()
+    cursor.close()
+    conn.close()
+
+    buffer = io.BytesIO()
+
+    doc = SimpleDocTemplate( buffer, pagesize=letter, topMargin=1.5*cm, bottomMargin=1.5*cm, leftMargin=2*cm, rightMargin=2*cm )
+    elementos = []
+
+    elementos.extend(_crear_encabezado("REPORTE DE FACTURAS"))
+    elementos.append(Paragraph("Facturas generadas por el sistema OrvStock.", ESTILO_NORMAL))
+    elementos.append(Spacer(1, 0.4 * cm))
+
+    filas = [["Factura", "Venta", "Fecha", "Archivo PDF"]]
+    for factura in facturas:
+        filas.append([
+            str(factura["id_factura"]),
+            str(factura["id_venta"]),
+            factura["fecha_generacion"].strftime("%d/%m/%Y %I:%M %p"),
+            factura["ruta_pdf"]
+        ])
+
+    tabla = _crear_tabla(filas, [2 * cm, 2 * cm, 5 * cm, 8 * cm])
+    elementos.append(tabla)
+    elementos.append(Spacer(1, 0.8 * cm))
+    elementos.extend(_crear_footer())
+
+    doc.build(elementos)
+
+    buffer.seek(0)
+
+    return send_file(
+        buffer,
+        as_attachment=True,
+        download_name="Facturas_OrvStock.pdf",
+        mimetype="application/pdf"
+    )
+
+# ============================================================
+# REPORTE PDF - VENTAS
+# ============================================================
+@reportes_bp.route("/ventas/pdf")
+def pdf_ventas():
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT ventas.id_venta, clientes.nombre_completo, clientes.cc, ventas.fecha_venta, ventas.total_venta, ventas.porcentaje_descuento, ventas.valor_descuento
+        FROM ventas
+        INNER JOIN clientes ON ventas.id_cliente=clientes.id_cliente
+        ORDER BY ventas.id_venta ASC
+    """)
+    ventas = cursor.fetchall()
+    cursor.close()
+    conn.close()
+
+    buffer = io.BytesIO()
+
+    doc = SimpleDocTemplate( buffer, pagesize=letter, topMargin=1.5*cm, bottomMargin=1.5*cm, leftMargin=2*cm, rightMargin=2*cm )
+    elementos = []
+
+    elementos.extend(_crear_encabezado("REPORTE DE VENTAS"))
+    elementos.append(Paragraph("Historial completo de ventas registradas.", ESTILO_NORMAL))
+    elementos.append(Spacer(1, 0.4 * cm))
+
+    filas = [["Venta", "Cliente", "Documento", "Fecha", "Total", "Desc %", "Valor Desc", "Total"]]
+    total_general = 0
+    for venta in ventas:
+        total_general += venta["total_venta"]
+        filas.append([
+    str(venta["id_venta"]),
+    venta["nombre_completo"],
+    venta["cc"],
+    venta["fecha_venta"].strftime("%d/%m/%Y"),
+    "$ {:,.0f}".format(venta["total_venta"] + venta["valor_descuento"]),
+    f"{venta['porcentaje_descuento']}%",
+    "$ {:,.0f}".format(venta["valor_descuento"]),
+    "$ {:,.0f}".format(venta["total_venta"])
+])
+
+    tabla = _crear_tabla(
+    filas,
+    [
+        1.5 * cm,  # venta
+        4.5 * cm,  # cliente
+        3.0 * cm,  # documento
+        2.5 * cm,  # fecha
+        2.5 * cm,  # subtotal
+        1.5 * cm,  # descuento
+        2.5 * cm,  # valor desc
+        2.5 * cm   # total
+    ])
+    elementos.append(tabla)
+    elementos.append(Spacer(1, 0.7 * cm))
+    elementos.append(Paragraph("<b>TOTAL VENDIDO:</b> $ {:,.0f}".format(total_general), ESTILO_TOTAL))
+    elementos.append(Spacer(1, 0.7 * cm))
+    elementos.extend(_crear_footer())
+
+    doc.build(elementos)
+
+    buffer.seek(0)
+
+    return send_file(
+        buffer,
+        as_attachment=True,
+        download_name="Ventas_OrvStock.pdf",
+        mimetype="application/pdf"
+    )
+
+
+
+
+---
+
+Codigo de "historial_movimiento.py":
+
+---
+
+from flask import ( Blueprint, render_template, request, redirect, url_for, flash, send_file)
+from reportlab.lib.pagesizes import letter
+from reportlab.lib.units import cm
+from reportlab.lib import colors
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.enums import TA_CENTER, TA_RIGHT
+from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, HRFlowable
+import os
+from datetime import datetime
+import pymysql
+
+historial_bp = Blueprint("historial", __name__, template_folder="../templates")
+
+# -------------------------------
+# CONEXION A MYSQL
+# -------------------------------
+def conectar():
+    return pymysql.connect(
+        host="localhost",
+        user="root",
+        password="omarstiven123",
+        database="orvex_db",
+        cursorclass=pymysql.cursors.DictCursor
+    )
+
+# -------------------------------
+# VACIAR HISTORIAL
+# -------------------------------
+def historial_vacio(cursor):
+    cursor.execute("SELECT COUNT(*) total FROM historial_movimientos")
+    return cursor.fetchone()["total"] == 0
+
+# ---------------------------------------
+# MARCAR VENTA COMO PÉRDIDA
+# ---------------------------------------
+@historial_bp.route("/marcar_perdida", methods=["POST"])
+def marcar_perdida():
+
+    conexion = conectar()
+    cursor = conexion.cursor()
+
+    id_movimiento = request.form.get("id_movimiento")
+    motivo = request.form.get("motivo", "").strip()
+    aplica_reposicion = request.form.get("reposicion") == "true"
+
+    # Buscar el movimiento vendido junto con el costo real del producto
+    cursor.execute("""
+        SELECT *
+        FROM historial_movimientos
+        WHERE id=%s
+        AND tipo_movimiento='VENDIDO'
+    """, (id_movimiento,))
+
+    movimiento = cursor.fetchone()
+
+    if movimiento is None:
+        conexion.close()
+        flash("Movimiento no encontrado.", "error")
+        return redirect(url_for("historial.historial"))
+
+    costo_real = movimiento["costo_producto"]
+
+    costo_perdida = costo_real * movimiento["cantidad"]
+
+    # Registrar nueva pérdida
+    cursor.execute("""
+        INSERT INTO historial_movimientos(
+            tipo_movimiento,
+            id_producto,
+            id_venta,
+            nombre_producto,
+            marca_producto,
+            imagen_presentacion,
+            precio_total,
+            cantidad,
+            cliente,
+            razon_perdida,
+            aplica_reposicion,
+            costo_perdida
+        )
+        VALUES(
+            'PERDIDA',
+            %s,%s,%s,%s,%s,%s,%s,%s,
+            %s,%s,%s
+        )
+    """, (
+        movimiento["id_producto"],
+        movimiento["id_venta"],
+        movimiento["nombre_producto"],
+        movimiento["marca_producto"],
+        movimiento["imagen_presentacion"],
+        movimiento["precio_total"],
+        movimiento["cantidad"],
+        movimiento["cliente"],
+        motivo,
+        aplica_reposicion,
+        costo_perdida
+    ))
+
+    conexion.commit()
+    conexion.close()
+
+    flash("Venta marcada como pérdida.", "success")
+
+    return redirect(url_for("historial.historial"))
+
+# -------------------------------
+# HISTORIAL
+# -------------------------------
+@historial_bp.route("/historial")
+def historial():
+    conexion = conectar()
+    cursor = conexion.cursor()
+    busqueda = request.args.get("q", "").strip()
+
+    # KPIs
+    cursor.execute("SELECT COUNT(*) total FROM historial_movimientos WHERE tipo_movimiento='VENDIDO'")
+    vendidos = cursor.fetchone()["total"]
+    cursor.execute("SELECT COUNT(*) total FROM historial_movimientos WHERE tipo_movimiento='SURTIDO'")
+    surtidos = cursor.fetchone()["total"]
+    cursor.execute("SELECT COUNT(*) total FROM historial_movimientos WHERE tipo_movimiento='AGREGADO'")
+    agregados = cursor.fetchone()["total"]
+    cursor.execute("SELECT COUNT(*) total FROM historial_movimientos WHERE tipo_movimiento='ELIMINADO'")
+    eliminados = cursor.fetchone()["total"]
+    cursor.execute("""SELECT COUNT(*) AS cantidad_perdidas, COALESCE(SUM(costo_perdida),0) AS total_perdidas FROM historial_movimientos WHERE tipo_movimiento='PERDIDA' """)
+    datos_perdidas = cursor.fetchone()
+    cantidad_perdidas = datos_perdidas["cantidad_perdidas"]
+    total_perdidas = datos_perdidas["total_perdidas"]
+
+    # CONSULTA PRINCIPAL
+    consulta = "SELECT * FROM historial_movimientos"
+    parametros = []
+
+    if busqueda != "":
+        consulta += """
+        WHERE LPAD(id_producto,5,'0') LIKE %s
+        OR tipo_movimiento LIKE %s
+        OR nombre_producto LIKE %s
+        OR marca_producto LIKE %s
+        OR cliente LIKE %s
+        """
+        texto = "%" + busqueda + "%"
+        parametros = [texto, texto, texto, texto, texto]
+
+    consulta += " ORDER BY fecha_movimiento DESC"
+    cursor.execute(consulta, parametros)
+    movimientos = cursor.fetchall()
+    conexion.close()
+    
+    return render_template(
+        "historial-movimiento.html", 
+        movimientos=movimientos, 
+        vendidos=vendidos, 
+        surtidos=surtidos,
+        agregados=agregados, 
+        eliminados=eliminados, 
+        busqueda=busqueda,
+        cantidad_perdidas=cantidad_perdidas,
+        total_perdidas=total_perdidas
+    )
+
+@historial_bp.route("/vaciar_historial", methods=["POST"])
+def vaciar_historial():
+    conexion = conectar()
+    cursor = conexion.cursor()
+
+    if historial_vacio(cursor):
+        conexion.close()
+        flash("Historial vacío", "historial_vacio")
+        return redirect(url_for("historial.historial"))
+
+    cursor.execute("TRUNCATE TABLE historial_movimientos")
+    conexion.commit()
+    conexion.close()
+    flash("Historial limpiado exitosamente ✓", "historial_limpiado")
+    
+    return redirect(url_for("historial.historial"))
+
+@historial_bp.route("/descargar_pdf")
+def descargar_pdf():
+    conexion = conectar()
+    cursor = conexion.cursor()
+
+    if historial_vacio(cursor):
+        conexion.close()
+        flash("Historial vacío", "historial_vacio")
+        return redirect(url_for("historial.historial"))
+
+    cursor.execute("SELECT * FROM historial_movimientos ORDER BY fecha_movimiento DESC")
+    movimientos = cursor.fetchall()
+    cursor.execute("SELECT COUNT(*) total FROM historial_movimientos WHERE tipo_movimiento='VENDIDO'")
+    vendidos = cursor.fetchone()["total"]
+    cursor.execute("SELECT COUNT(*) total FROM historial_movimientos WHERE tipo_movimiento='SURTIDO'")
+    surtidos = cursor.fetchone()["total"]
+    cursor.execute("SELECT COUNT(*) total FROM historial_movimientos WHERE tipo_movimiento='AGREGADO'")
+    agregados = cursor.fetchone()["total"]
+    cursor.execute("SELECT COUNT(*) total FROM historial_movimientos WHERE tipo_movimiento='ELIMINADO'")
+    eliminados = cursor.fetchone()["total"]
+    cursor.execute("""SELECT COUNT(*) AS cantidad_perdidas, COALESCE(SUM(costo_perdida),0) AS total_perdidas FROM historial_movimientos WHERE tipo_movimiento='PERDIDA'""")
+    datos_perdidas = cursor.fetchone()
+    cantidad_perdidas = datos_perdidas["cantidad_perdidas"]
+    total_perdidas = datos_perdidas["total_perdidas"]
+    conexion.close()
+
+    carpeta = os.path.join(os.path.dirname(__file__), "static", "reportes")
+    os.makedirs(carpeta, exist_ok=True)
+    nombre = "Reporte_Historial.pdf"
+    ruta = os.path.join(carpeta, nombre)
+
+    _generar_pdf_historial(ruta, movimientos, vendidos, surtidos, agregados, eliminados, cantidad_perdidas, total_perdidas, datetime.now())
+
+    return send_file(ruta, as_attachment=True, download_name=nombre, mimetype="application/pdf")
+
+COLOR_MORADO = colors.HexColor("#19082B")
+COLOR_LAVANDA = colors.HexColor("#9B8EAF")
+COLOR_DORADO = colors.HexColor("#9A7B00")
+COLOR_FONDO = colors.HexColor("#F7F5FB")
+COLOR_TEXTO = colors.HexColor("#333333")
+
+def _generar_pdf_historial(ruta, movimientos, vendidos, surtidos, agregados, eliminados, cantidad_perdidas, total_perdidas, fecha):
+    doc = SimpleDocTemplate(
+        ruta, 
+        pagesize=letter, 
+        topMargin=1.5*cm, 
+        bottomMargin=1.5*cm, 
+        leftMargin=1.5*cm, 
+        rightMargin=1.5*cm
+    )
+    estilos = getSampleStyleSheet()
+    elementos = []
+
+    # ENCABEZADO
+    estilo_logo = ParagraphStyle("logo", parent=estilos["Title"], fontName="Times-Bold", fontSize=28, textColor=colors.HexColor("#FFD700"), alignment=TA_CENTER)
+    estilo_sub = ParagraphStyle("sub", parent=estilos["Normal"], fontName="Times-Italic", fontSize=11, textColor=colors.white, alignment=TA_CENTER)
+    encabezado = Table([[Paragraph("ORVEX", estilo_logo)], [Paragraph("Reporte del Historial de Movimientos", estilo_sub)]], colWidths=[doc.width])
+    encabezado.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), COLOR_MORADO), ("TOPPADDING", (0, 0), (-1, 0), 12), ("BOTTOMPADDING", (0, -1), (-1, -1), 12)]))
+    
+    elementos.append(encabezado)
+    elementos.append(Spacer(1, .5*cm))
+
+    # FECHA
+    estilo_fecha = ParagraphStyle("fecha", parent=estilos["Normal"], fontName="Helvetica-Bold", fontSize=10, alignment=TA_RIGHT, textColor=COLOR_MORADO)
+    elementos.append(Paragraph(fecha.strftime("Generado el %d/%m/%Y a las %I:%M %p"), estilo_fecha))
+    elementos.append(Spacer(1, .2*cm))
+    elementos.append(HRFlowable(width="100%", thickness=1, color=COLOR_LAVANDA))
+    elementos.append(Spacer(1, .4*cm))
+
+    # KPIs
+    estiloTitulo = ParagraphStyle("t", parent=estilos["Heading2"], textColor=COLOR_MORADO)
+    elementos.append(Paragraph("RESUMEN GENERAL", estiloTitulo))
+    elementos.append(Spacer(1, .15*cm))
+    tablaKPI = Table([["Vendidos", "Surtidos", "Agregados", "Pérdidas", "Eliminados"], [str(vendidos), str(surtidos), str(agregados), str(cantidad_perdidas), str(eliminados)]], colWidths=[doc.width/5]*5)
+    tablaKPI.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), COLOR_MORADO), ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"), ("BACKGROUND", (0, 1), (-1, 1), COLOR_FONDO),
+        ("GRID", (0, 0), (-1, -1), 0.5, COLOR_LAVANDA), ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+        ("TOPPADDING", (0, 0), (-1, -1), 8), ("BOTTOMPADDING", (0, 0), (-1, -1), 8)
+    ]))
+    elementos.append(tablaKPI)
+    elementos.append(Spacer(1, .6*cm))
+
+    # TABLA
+    elementos.append(Paragraph("MOVIMIENTOS REGISTRADOS", estiloTitulo))
+    elementos.append(Spacer(1, .2*cm))
+    datos = [["ID", "Movimiento", "Producto", "Marca", "Cantidad", "Cliente", "Fecha"]]
+    for m in movimientos:
+        datos.append([
+            "{:05d}".format(m["id_producto"]),
+            m["tipo_movimiento"],
+            m["nombre_producto"],
+            m["marca_producto"],
+            str(m["cantidad"]),
+            m["cliente"] or "-",
+            m["fecha_movimiento"].strftime("%d/%m/%Y")
+        ])
+    tabla = Table(datos, colWidths=[1.5*cm, 2.8*cm, 4.3*cm, 2.7*cm, 1.3*cm, 4.4*cm, 2.6*cm])
+    tabla.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), COLOR_MORADO), ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"), ("GRID", (0, 0), (-1, -1), 0.4, COLOR_LAVANDA),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, COLOR_FONDO]), ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("FONTSIZE", (0, 0), (-1, -1), 8),
+        ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6)
+    ]))
+    elementos.append(tabla)
+    elementos.append(Spacer(1, 1*cm))
+
+    # PIE
+    estiloPie = ParagraphStyle("pie", parent=estilos["Normal"], alignment=TA_CENTER, textColor=COLOR_MORADO, fontName="Times-Italic", fontSize=10)
+    elementos.append(HRFlowable(width="60%", color=COLOR_DORADO, thickness=.8, hAlign="CENTER"))
+    elementos.append(Spacer(1, .3*cm))
+    elementos.append(Paragraph("Este documento fue generado automáticamente por ORVEX.", estiloPie))
+    elementos.append(Paragraph("Sistema de Gestión e Inventario", estiloPie))
+    
+    doc.build(elementos)
+
+
+
+---
+
+Base de datos actual:
+
+---
+
+
+-- ======================================================
+--              BASE DE DATOS ORVSTOCK
+-- ======================================================
+
+    DROP DATABASE IF EXISTS orvex_db;
+    CREATE DATABASE IF NOT EXISTS orvex_db;
+    USE orvex_db;
+    
+
+-- ======================================================
+-- TABLA PRODUCTOS
+-- ======================================================
+
+CREATE TABLE productos(
+    id_producto INT AUTO_INCREMENT PRIMARY KEY,
+    nombre VARCHAR(100) NOT NULL,
+    marca VARCHAR(100) NOT NULL,
+    -- Valor original del producto
+    precio_producto DOUBLE NOT NULL,
+    -- Ganancia de Jessica
+    ganancia DOUBLE NOT NULL DEFAULT 0,
+    -- Valor del envío
+    precio_envio DOUBLE NOT NULL DEFAULT 0,
+    -- Precio final de venta
+    precio_total DOUBLE
+    GENERATED ALWAYS AS
+    (
+        precio_producto +
+        ganancia +
+        precio_envio
+    ) STORED,
+    cantidad_ml VARCHAR(50),
+    stock INT DEFAULT 0,
+    activo BOOLEAN DEFAULT TRUE,
+    imagen_presentacion VARCHAR(255)
+
+);
+
+-- ======================================================
+-- TABLA CLIENTES
+-- ======================================================
+
+CREATE TABLE clientes(
+    id_cliente INT AUTO_INCREMENT PRIMARY KEY,
+    nombre_completo VARCHAR(150) NOT NULL,
+    cc VARCHAR(20) UNIQUE NOT NULL,
+    telefono VARCHAR(20),
+    correo VARCHAR(100)
+
+);
+
+-- ======================================================
+-- TABLA VENTAS
+-- ======================================================
+
+CREATE TABLE ventas(
+    id_venta INT AUTO_INCREMENT PRIMARY KEY,
+    id_cliente INT,
+    fecha_venta DATETIME DEFAULT CURRENT_TIMESTAMP,
+    total_venta DOUBLE NOT NULL,
+    descuento DOUBLE DEFAULT 0,
+    valor_descuento DOUBLE DEFAULT 0,
+    FOREIGN KEY(id_cliente)
+    REFERENCES clientes(id_cliente)
+    ON DELETE RESTRICT
+);
+
+-- ======================================================
+-- DETALLE VENTAS
+-- ======================================================
+
+CREATE TABLE detalle_ventas(
+    id_detalle_venta INT AUTO_INCREMENT PRIMARY KEY,
+    id_venta INT NOT NULL,
+    id_producto INT NULL,
+    cantidad_vendida INT NOT NULL,
+    -- Siempre almacena el precio final vendido
+    precio_unitario DOUBLE NOT NULL,
+    descuento DOUBLE DEFAULT 0,
+    FOREIGN KEY(id_venta)
+    REFERENCES ventas(id_venta)
+    ON DELETE CASCADE,
+    FOREIGN KEY(id_producto)
+    REFERENCES productos(id_producto)
+    ON DELETE SET NULL
+
+);
+
+-- ======================================================
+-- HISTORIAL DE MOVIMIENTOS
+-- ======================================================
+
+CREATE TABLE historial_movimientos(
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    tipo_movimiento ENUM(
+		'AGREGADO',
+		'SURTIDO',
+		'VENDIDO',
+		'ELIMINADO',
+		'PERDIDA'
+    ) NOT NULL,
+    id_producto INT NULL,
+    id_venta INT NULL,
+    nombre_producto VARCHAR(120) NOT NULL,
+    marca_producto VARCHAR(80) NOT NULL,
+    imagen_presentacion VARCHAR(255),
+    -- Snapshot del precio final del momento
+    precio_total DOUBLE NOT NULL,
+    cantidad INT NOT NULL,
+    cliente VARCHAR(120),
+    fecha_movimiento DATETIME DEFAULT CURRENT_TIMESTAMP,
+    razon_eliminacion VARCHAR(100) NULL,
+    razon_perdida VARCHAR(255) NULL,
+	aplica_reposicion BOOLEAN DEFAULT FALSE,
+    costo_perdida DOUBLE DEFAULT 0,
+    costo_producto DOUBLE DEFAULT 0,
+    FOREIGN KEY(id_producto)
+    REFERENCES productos(id_producto)
+    ON DELETE SET NULL,
+    FOREIGN KEY(id_venta)
+    REFERENCES ventas(id_venta)
+    ON DELETE SET NULL
+
+);
+
+
+-- ======================================================
+-- FACTURAS PDF
+-- ======================================================
+
+CREATE TABLE facturas(
+
+    id_factura INT AUTO_INCREMENT PRIMARY KEY,
+    id_venta INT NOT NULL,
+    ruta_pdf VARCHAR(255) NOT NULL,
+    fecha_generacion DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY(id_venta)
+    REFERENCES ventas(id_venta)
+    ON DELETE CASCADE
+
+);
+
+-- ======================================================
+-- CONSULTAS RAPIDAS
+-- ======================================================
+
+SELECT * FROM productos;
+
+SELECT * FROM clientes;
+
+SELECT * FROM ventas;
+
+SELECT * FROM detalle_ventas;
+
+SELECT * FROM historial_movimientos;
+
+SELECT * FROM facturas;
+
+
+
+-- ======================================================
+-- LIMPIAR BASE DE DATOS
+-- ======================================================
+
+SET FOREIGN_KEY_CHECKS=0;
+
+TRUNCATE detalle_ventas;
+
+TRUNCATE facturas;
+
+TRUNCATE historial_movimientos;
+
+TRUNCATE ventas;
+
+TRUNCATE clientes;
+
+TRUNCATE productos;
+
+SET FOREIGN_KEY_CHECKS=1;
+
+
+---
